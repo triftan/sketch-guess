@@ -1,0 +1,1020 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="A Pictionary-style whiteboard game. Claude draws and you guess, or you draw and Claude guesses."><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Sketch Guess</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Montserrat:wght@600;700;800;900&display=swap">
+<style>
+/* Layout: one game table on a yellow ground. Chunky ink-outlined cards with hard drop shadows; the white board stays the biggest thing on the page.
+   Light theme is yellow with black ink. Dark theme flips it: near-black ground, yellow outlines, chalkboard. */
+:root{
+  --bg:#ffd23f; --card:#ffffff; --ink:#111111; --on-ink:#ffffff; --fg:#111111; --muted:#4d4416;
+  --accent:#f2552c; --on-accent:#111111; --teal:#3cc4a7; --purple:#4b2be0; --on-purple:#ffffff; --pink:#fbe9f1; --cream:#fbf3b5;
+  --board:#fdfefc; --board-shade:rgba(60,80,70,.08);
+  --mk-black:#1f2328; --mk-blue:#1c4fb8; --mk-red:#c62f28; --mk-green:#17794a; --mk-orange:#c2640c; --mk-purple:#6e3fae;
+  --pen-body:#3a4038; --warn:#7a2a00; --good:#0b5d3b; --bad:#a3180b;
+  --font-hand:'Kalam','Segoe Print','Bradley Hand','Comic Sans MS',cursive;
+  --font-head:'Montserrat','Arial Black','Helvetica Neue',Arial,sans-serif;
+  --font-ui:'Montserrat','Helvetica Neue',Arial,sans-serif;
+  --bw:2.5px; --drop:0 5px 0 var(--ink);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15130c; --card:#242017; --ink:#f6d64a; --on-ink:#15130c; --fg:#f7f1dc; --muted:#b9ae84;
+    --accent:#ff7a52; --on-accent:#15130c; --teal:#57d6ba; --purple:#9a88ff; --on-purple:#15130c; --pink:#3a2630; --cream:#33301c;
+    --board:#22302b; --board-shade:rgba(0,0,0,.35);
+    --mk-black:#f2f0e6; --mk-blue:#93c4ff; --mk-red:#ff9d92; --mk-green:#a3e3ae; --mk-orange:#ffc680; --mk-purple:#d4b6ff;
+    --pen-body:#e9e6da; --warn:#ffc680; --good:#a3e3ae; --bad:#ff9d92;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15130c; --card:#242017; --ink:#f6d64a; --on-ink:#15130c; --fg:#f7f1dc; --muted:#b9ae84;
+  --accent:#ff7a52; --on-accent:#15130c; --teal:#57d6ba; --purple:#9a88ff; --on-purple:#15130c; --pink:#3a2630; --cream:#33301c;
+  --board:#22302b; --board-shade:rgba(0,0,0,.35);
+  --mk-black:#f2f0e6; --mk-blue:#93c4ff; --mk-red:#ff9d92; --mk-green:#a3e3ae; --mk-orange:#ffc680; --mk-purple:#d4b6ff;
+  --pen-body:#e9e6da; --warn:#ffc680; --good:#a3e3ae; --bad:#ff9d92;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-weight:600;font-size:16px;line-height:1.45}
+.wrap{max-width:1240px;margin:0 auto;padding-block:20px 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}
+h1{font-family:var(--font-head);font-weight:900;font-size:34px;letter-spacing:-.03em;line-height:1;margin:0;
+  background:var(--ink);color:var(--on-ink);padding:10px 16px 11px;border-radius:12px;transform:rotate(-2deg)}
+.seg{display:inline-flex;border:var(--bw) solid var(--ink);border-radius:12px;overflow:hidden;background:var(--card);flex-wrap:wrap;box-shadow:var(--drop)}
+.sp{font:inherit;font-weight:800;font-size:15px;min-height:44px;padding:8px 14px;border:0;background:transparent;color:var(--fg);cursor:pointer;font-variant-numeric:tabular-nums}
+.sp + .sp{border-left:var(--bw) solid var(--ink)}
+.sp.on{background:var(--purple);color:var(--on-purple)}
+.tabs .sp{font-size:16px;padding:8px 18px}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:10px 18px;border-radius:12px;border:var(--bw) solid var(--ink);background:var(--card);color:var(--fg);cursor:pointer;box-shadow:var(--drop)}
+.btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.big{font-size:19px;min-height:58px;padding:12px 26px}
+#guessBtn,#askBtn{background:var(--ink);color:var(--on-ink)}
+#micBtn.primary{background:var(--teal);color:var(--on-accent)}
+.btn:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--purple);outline-offset:3px}
+
+details.setup{background:var(--card);border:var(--bw) solid var(--ink);border-radius:16px;box-shadow:var(--drop)}
+details.setup summary{cursor:pointer;font-weight:800;padding:12px 16px;min-height:48px}
+.rows{display:flex;flex-direction:column;gap:12px;padding:2px 16px 18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row-k{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);min-width:96px}
+.chip{font:inherit;font-weight:700;font-size:15px;min-height:44px;padding:8px 14px;border-radius:999px;border:var(--bw) solid var(--ink);background:var(--cream);color:var(--fg);cursor:pointer}
+.chip.on{background:var(--teal);color:var(--on-accent);box-shadow:0 3px 0 var(--ink)}
+.check{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.check input{accent-color:var(--purple);width:22px;height:22px}
+.note{color:var(--muted);font-size:13px;margin:0}
+.status{min-height:1.5em;color:var(--warn);font-weight:700;margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+.hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--font-head)}
+.hud-l,.hud-s{font-weight:800;font-size:clamp(15px,2.1vw,22px);min-width:0;background:var(--card);border:var(--bw) solid var(--ink);border-radius:999px;padding:6px 16px}
+.hud-s{background:var(--teal);color:var(--on-accent)}
+.hud-t{font-weight:900;font-size:clamp(36px,6vw,66px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.hud-t.low{color:var(--bad)}
+.bar{height:14px;border-radius:999px;background:var(--card);border:var(--bw) solid var(--ink);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);transform-origin:left center}
+.teams{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch}
+.team{flex:1 1 140px;min-width:0;display:flex;align-items:center;gap:10px;background:var(--pink);border:var(--bw) solid var(--ink);border-radius:14px;padding:8px 14px;box-shadow:var(--drop)}
+.team + .team{background:var(--cream)}
+.team input{flex:1;min-width:0;font:inherit;font-weight:800;font-size:17px;border:0;border-bottom:var(--bw) dashed var(--ink);background:transparent;color:var(--fg);padding:6px 2px;min-height:40px}
+.team b{font-family:var(--font-head);font-weight:900;font-size:32px;font-variant-numeric:tabular-nums}
+
+.stage{display:flex;flex-direction:column}
+.frame{background:var(--ink);padding:7px;border-radius:18px;box-shadow:0 9px 0 var(--ink)}
+.board{position:relative;aspect-ratio:16/9;max-width:100%;background:var(--board);border-radius:12px;box-shadow:inset 0 0 70px var(--board-shade);overflow:hidden}
+.board svg{display:block;width:100%;height:100%}
+.board.draw svg{touch-action:none;cursor:crosshair}
+.tray{align-self:center;width:62%;height:22px;margin-top:9px;background:var(--card);border:var(--bw) solid var(--ink);border-top:0;border-radius:0 0 12px 12px;display:flex;align-items:flex-start;gap:10px;padding:4px 16px 0;justify-content:flex-end}
+.tray i{display:block;height:8px;width:46px;border-radius:4px}
+.tray .er{width:64px;background:var(--pen-body);margin-right:auto}
+.st{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hatch{opacity:.5}
+.tx{font-family:var(--font-hand);fill:currentColor;white-space:pre}
+.fl{fill:currentColor}
+.c-black{color:var(--mk-black)} .c-blue{color:var(--mk-blue)} .c-red{color:var(--mk-red)}
+.c-green{color:var(--mk-green)} .c-orange{color:var(--mk-orange)} .c-purple{color:var(--mk-purple)}
+.bg-black{background:var(--mk-black)} .bg-blue{background:var(--mk-blue)} .bg-red{background:var(--mk-red)}
+.bg-green{background:var(--mk-green)} .bg-orange{background:var(--mk-orange)} .bg-purple{background:var(--mk-purple)}
+#pen .body{fill:var(--pen-body)}
+
+.deck{display:flex;flex-direction:column;gap:14px;margin-top:16px}
+.panel{display:flex;flex-direction:column;gap:14px}
+.hint{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;min-height:44px;font-weight:700}
+.slots{display:flex;gap:6px;flex-wrap:wrap;font-family:var(--font-head);font-weight:900;font-size:clamp(20px,3vw,30px)}
+.slots span{display:inline-block;width:1.3em;text-align:center;background:var(--card);border:var(--bw) solid var(--ink);border-radius:8px;line-height:1.5;text-transform:uppercase}
+.slots span.gap{border:0;background:transparent;width:.5em}
+.guess{display:flex;gap:12px;flex-wrap:wrap}
+.guess input{flex:1 1 220px;min-width:0;font:inherit;font-weight:700;font-size:22px;min-height:60px;padding:10px 16px;border-radius:12px;border:var(--bw) solid var(--ink);background:var(--card);color:var(--fg);box-shadow:var(--drop)}
+.wrong{display:flex;gap:8px;flex-wrap:wrap;min-height:0}
+.wrong span{font-size:15px;font-weight:700;padding:5px 12px;border-radius:999px;background:var(--pink);border:2px solid var(--ink);text-decoration:line-through}
+.wrong span.near{text-decoration:none;background:var(--cream)}
+.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.msg{margin:0;font-size:19px;font-weight:800;min-height:1.5em}
+.msg.good{color:var(--good)} .msg.bad{color:var(--bad)}
+.wordcard{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;background:var(--cream);border:var(--bw) solid var(--ink);border-radius:16px;padding:12px 16px;box-shadow:var(--drop)}
+.wordcard .w{font-family:var(--font-head);font-weight:900;letter-spacing:-.02em;font-size:clamp(24px,3.6vw,36px);margin-right:auto;min-width:0;overflow-wrap:anywhere}
+.tools{display:flex;gap:12px 16px;flex-wrap:wrap;align-items:center}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:46px;height:46px;border-radius:50%;border:var(--bw) solid var(--ink);cursor:pointer;padding:0}
+.sw button.on{box-shadow:0 0 0 3px var(--bg),0 0 0 6.5px var(--purple)}
+.thick .sp{display:inline-flex;align-items:center;justify-content:center;min-width:52px}
+.thick .sp i{display:block;border-radius:50%;background:currentColor}
+.replies{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+.replies li{background:var(--card);border:var(--bw) solid var(--ink);border-radius:14px;padding:10px 14px;box-shadow:0 4px 0 var(--ink)}
+.replies b{font-family:var(--font-head);font-weight:900;font-size:19px}
+.replies li.hit{background:var(--teal);color:var(--on-accent)}
+.replies p{margin:2px 0 0;font-weight:600;opacity:.8}
+.ctl{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+@media (max-width:560px){.tray{width:80%}.row-k{min-width:100%}h1{font-size:27px}.btn.big{flex:1 1 auto}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Sketch Guess</h1>
+    <div class="seg tabs" id="tabs" role="group" aria-label="Game mode">
+      <button type="button" class="sp on" data-m="1" aria-pressed="true">Claude draws</button>
+      <button type="button" class="sp" data-m="2" aria-pressed="false">You draw</button>
+    </div>
+  </header>
+
+  <details class="setup" id="setup" open>
+    <summary>Game settings</summary>
+    <div class="rows">
+      <div class="row" id="rowCat"><span class="row-k">Category</span></div>
+      <div class="row"><span class="row-k">Difficulty</span>
+        <span class="seg" id="diff" role="group" aria-label="Difficulty"><button type="button" class="sp" data-v="Easy">Easy</button><button type="button" class="sp" data-v="Medium">Medium</button><button type="button" class="sp" data-v="Hard">Hard</button></span>
+      </div>
+      <div class="row"><span class="row-k">Timer</span>
+        <span class="seg" id="secs" role="group" aria-label="Seconds per round"><button type="button" class="sp" data-v="30">30s</button><button type="button" class="sp" data-v="60">60s</button><button type="button" class="sp" data-v="90">90s</button><button type="button" class="sp" data-v="120">120s</button></span>
+      </div>
+      <div class="row"><span class="row-k">Party</span>
+        <label class="check"><input type="checkbox" id="party"> Two teams, host taps who got it</label>
+        <button class="btn" id="resetBtn" type="button" hidden>Reset team scores</button>
+      </div>
+      <div class="row" id="dealRow"><span class="row-k">New game</span>
+        <button class="btn primary" id="dealBtn" type="button">Deal 5 drawings from Claude</button>
+        <button class="btn" id="sampleBtn" type="button">Play the 3 samples</button>
+      </div>
+      <p class="note" id="foot">Dealing a game makes one Claude call, and so does every guess Claude makes at your drawing. Category and difficulty apply to Claude's drawings.</p>
+    </div>
+  </details>
+
+  <p class="status" role="status"><span id="status"></span><button class="btn" id="stopBtn" type="button" hidden>Stop</button></p>
+
+  <div class="hud">
+    <span class="hud-l" id="hudL">Round 1 of 3</span>
+    <span class="hud-t" id="hudT" aria-label="Time left">1:00</span>
+    <span class="hud-s" id="hudS">Score 0</span>
+  </div>
+  <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+  <div class="teams" id="teams" hidden>
+    <div class="team"><input type="text" id="teamA" maxlength="16" aria-label="Team 1 name"><b id="scoreA">0</b></div>
+    <div class="team"><input type="text" id="teamB" maxlength="16" aria-label="Team 2 name"><b id="scoreB">0</b></div>
+  </div>
+
+  <div class="stage">
+    <div class="frame">
+      <div class="board" id="boardBox">
+        <svg id="board" viewBox="0 0 1600 900" role="img" aria-label="Drawing board">
+          <defs id="defs"></defs>
+          <g id="ink"></g>
+          <g id="user"></g>
+          <g id="say"></g>
+          <g id="pen" visibility="hidden"><g transform="rotate(-52)">
+            <polygon class="fl" points="0,0 16,-6 16,6"></polygon>
+            <rect class="body" x="15" y="-10" width="78" height="20" rx="6"></rect>
+            <rect class="fl" x="15" y="-10" width="14" height="20"></rect>
+          </g></g>
+        </svg>
+      </div>
+    </div>
+    <div class="tray" aria-hidden="true"><i class="er"></i><i class="bg-black"></i><i class="bg-blue"></i><i class="bg-red"></i><i class="bg-green"></i></div>
+
+    <div class="deck">
+      <div class="panel" id="m1">
+        <div class="hint" id="hint" aria-live="polite"></div>
+        <form class="guess" id="guessForm">
+          <input type="text" id="guess" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type your guess" aria-label="Your guess" enterkeyhint="send">
+          <button class="btn big" id="micBtn" type="button" aria-pressed="false" hidden>Speak</button>
+          <button class="btn primary big" id="guessBtn" type="submit">Guess</button>
+        </form>
+        <div class="actions" id="gotRow" hidden>
+          <span class="row-k" id="gotK">Who got it?</span>
+          <button class="btn primary big" id="gotA" type="button"></button>
+          <button class="btn primary big" id="gotB" type="button"></button>
+          <button class="btn" id="gotNone" type="button">Nobody</button>
+        </div>
+        <div class="wrong" id="wrong" aria-label="Wrong guesses"></div>
+        <p class="msg" id="m1msg" aria-live="polite"></p>
+        <div class="actions">
+          <button class="btn primary big" id="startBtn" type="button">Start</button>
+          <button class="btn" id="giveBtn" type="button">Give up</button>
+          <button class="btn primary big" id="nextBtn" type="button">Next round</button>
+          <button class="btn primary big" id="againBtn" type="button">Play again</button>
+        </div>
+      </div>
+
+      <div class="panel" id="m2" hidden>
+        <div class="wordcard">
+          <span class="row-k">Draw this</span>
+          <span class="w" id="m2word"></span>
+          <button class="btn" id="hideBtn" type="button">Hide word</button>
+          <button class="btn" id="skipBtn" type="button">Skip</button>
+        </div>
+        <div class="row" id="drawerRow" hidden><span class="row-k">Drawing team</span>
+          <span class="seg" id="drawer" role="group" aria-label="Drawing team"><button type="button" class="sp" data-v="0"></button><button type="button" class="sp" data-v="1"></button></span>
+        </div>
+        <label class="check"><input type="checkbox" id="auto"> Claude guesses while I draw</label>
+        <div class="tools">
+          <div class="sw" id="swatches" role="group" aria-label="Marker colour"></div>
+          <span class="seg thick" id="thick" role="group" aria-label="Pen thickness"><button type="button" class="sp" data-v="5" aria-label="Thin"><i style="width:6px;height:6px"></i></button><button type="button" class="sp" data-v="9" aria-label="Medium"><i style="width:11px;height:11px"></i></button><button type="button" class="sp" data-v="16" aria-label="Thick"><i style="width:18px;height:18px"></i></button></span>
+          <button class="btn" id="undoBtn" type="button">Undo</button>
+          <button class="btn" id="clearBtn" type="button">Clear</button>
+        </div>
+        <div class="actions">
+          <button class="btn primary big" id="askBtn" type="button">Guess!</button>
+          <button class="btn" id="countBtn" type="button" hidden>That counts</button>
+          <button class="btn primary big" id="nextWordBtn" type="button" hidden>Next word</button>
+        </div>
+        <p class="msg" id="m2msg" aria-live="polite"></p>
+        <ol class="replies" id="replies"></ol>
+      </div>
+
+      <div class="ctl" id="speedRow">Drawing speed
+        <span class="seg" id="speed" role="group" aria-label="Drawing speed"><button type="button" class="sp" data-v="0.5">0.5×</button><button type="button" class="sp" data-v="1">1×</button><button type="button" class="sp" data-v="1.5">1.5×</button><button type="button" class="sp" data-v="2">2×</button><button type="button" class="sp" data-v="3">3×</button></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Outside Claude there is no built-in Claude or dictation, so this stands in for both:
+   Claude calls go through this site's own /api/claude relay, and voice uses the browser's speech recognition. */
+(() => {
+  if (window.claude) return;
+  const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+  async function call(input, o) {
+    o = o || {}; let r;
+    try {
+      const image = o.images && o.images[0] ? await b64(o.images[0]) : '';
+      r = await fetch('/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: String(input), image, quick: o.modelTier === 'quick' }), signal: o.signal });
+    } catch (e) { throw { code: e && e.name === 'AbortError' ? 'cancelled' : 'upstream_error' }; }
+    if (r.status === 503) throw { code: 'sampling_disabled' };
+    if (r.status === 429) throw { code: 'rate_limited' };
+    if (!r.ok) throw { code: 'upstream_error' };
+    const d = await r.json(); if (!d.text) throw { code: 'empty_completion' };
+    return d;
+  }
+  const sample = async (input, o) => { const d = await call(input, o); return { text: d.text, truncated: !!d.truncated }; };
+  sample.json = async (input, o) => {
+    const d = await call(input, o), t = d.text.trim(), tries = [t];
+    const a = Math.min(...['{', '['].map(c => t.indexOf(c)).filter(i => i >= 0)), z = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+    if (Number.isFinite(a) && z > a) tries.push(t.slice(a, z + 1));
+    for (const s of tries) { try { return JSON.parse(s); } catch (e) {} }
+    throw { code: 'invalid_json', text: t };
+  };
+  sample.limits = async () => ({ maxPromptBytes: 30000, images: { maxCount: 1 } });
+  const ready = fetch('/api/claude').then(r => r.json()).then(d => !!d.ok).catch(() => false);
+
+  function speech() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;
+    const hs = { s: [], p: [], f: [] }; let rec = null, st = 'idle', want = false;
+    const set = (s, reason) => { st = s; hs.s.forEach(f => f({ state: s, reason })); };
+    return {
+      start() {
+        if (st !== 'idle') return Promise.resolve();
+        want = true;
+        return new Promise((res, rej) => {
+          let ok = false, denied = false; rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = /^en/i.test(navigator.language || '') ? navigator.language : 'en-US';
+          rec.onstart = () => { ok = true; set('listening'); res(); };
+          rec.onresult = e => {
+            let interim = '';
+            for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) { hs.p.forEach(f => f({ text: '' })); hs.f.forEach(f => f({ text: ' ' + r[0].transcript.trim() })); } else interim += r[0].transcript; }
+            if (interim.trim()) hs.p.forEach(f => f({ text: interim.trim() }));
+          };
+          rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { denied = true; want = false; } };
+          rec.onend = () => {
+            if (want && ok) { try { rec.start(); return; } catch (x) {} }
+            set('idle', denied ? 'not_granted' : want ? 'upstream_error' : 'stopped');
+            if (!ok) rej({ code: denied ? 'not_granted' : 'upstream_error' });
+          };
+          set('starting'); try { rec.start(); } catch (x) { set('idle', 'upstream_error'); rej({ code: 'upstream_error' }); }
+        });
+      },
+      stop() { want = false; try { if (rec) rec.stop(); } catch (x) {} return Promise.resolve(); },
+      active: () => st !== 'idle', onState: f => { hs.s.push(f); }, onPartial: f => { hs.p.push(f); }, onFinal: f => { hs.f.push(f); }
+    };
+  }
+  window.claude = { use: async n => n === 'sample' ? ((await ready) ? sample : null) : n === 'dictation' ? speech() : null };
+})();
+</script>
+<script>
+(() => {
+const NS = 'http://www.w3.org/2000/svg', W = 1600, H = 900;
+const $ = id => document.getElementById(id);
+const svg = $('board'), ink = $('ink'), userL = $('user'), sayL = $('say'), defs = $('defs'), pen = $('pen');
+const COLORS = ['black', 'blue', 'red', 'green', 'orange', 'purple'];
+const HEX = { black: '#1f2328', blue: '#1c4fb8', red: '#c62f28', green: '#17794a', orange: '#c2640c', purple: '#6e3fae' };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const num = (v, d = 0) => { v = Number(v); return Number.isFinite(v) ? clamp(v, -1e5, 1e5) : d; };
+const f = v => (Math.round(v * 10) / 10);
+const str = (v, n) => (v == null ? '' : String(v)).slice(0, n);
+let layer = ink;
+
+/* ---------- hand-drawn geometry (from Board Work) ---------- */
+let seed = 1, uid = 0;
+function rnd() { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+const jit = a => (rnd() * 2 - 1) * a;
+function smooth(p) {
+  let d = `M${f(p[0][0])} ${f(p[0][1])}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
+    d += `C${f(b[0] + (c[0] - a[0]) / 6)} ${f(b[1] + (c[1] - a[1]) / 6)} ${f(c[0] - (e[0] - b[0]) / 6)} ${f(c[1] - (e[1] - b[1]) / 6)} ${f(c[0])} ${f(c[1])}`;
+  }
+  return d;
+}
+function seg(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+  const n = clamp(Math.round(L / 70), 2, 12), bow = jit(Math.min(3.5, L * .012)), amp = Math.min(1.6, L * .01), pts = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, o = Math.sin(Math.PI * t) * bow + (i && i < n ? jit(amp) : jit(.7)); pts.push([a[0] + dx * t + nx * o, a[1] + dy * t + ny * o]); }
+  return smooth(pts);
+}
+function dashes(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let d = '';
+  for (let s = 0; s < L; s += 27) { const t0 = s / L, t1 = Math.min(1, (s + 15) / L); d += `M${f(a[0] + dx * t0)} ${f(a[1] + dy * t0 + jit(.8))}L${f(a[0] + dx * t1)} ${f(a[1] + dy * t1 + jit(.8))}`; }
+  return d;
+}
+function head(tip, from) {
+  const a = Math.atan2(tip[1] - from[1], tip[0] - from[0]), l = Math.min(26, Math.hypot(tip[0] - from[0], tip[1] - from[1]) * .45); let s = '';
+  for (const k of [-.45, .45]) s += seg([tip[0] - Math.cos(a + k) * l, tip[1] - Math.sin(a + k) * l], tip);
+  return s;
+}
+function ring(cx, cy, rx, ry, rot, a0, a1, loose) {
+  const span = a1 - a0, n = Math.max(8, Math.ceil(Math.abs(span) / .22)), ph = rnd() * 6.28, wob = Math.min(.03, 1.8 / Math.max(rx, ry, 1));
+  const cr = Math.cos(rot), sr = Math.sin(rot), pts = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, a = a0 + span * t, k = 1 + wob * Math.sin(2 * a + ph) + (loose ? wob * 1.2 * t : 0), x = rx * k * Math.cos(a), y = -ry * k * Math.sin(a); pts.push([cx + x * cr - y * sr, cy + x * sr + y * cr]); }
+  return smooth(pts);
+}
+
+/* ---------- single-stroke handwriting data (EMS Tech, SIL Open Font License, plus hand-made maths symbols) ---------- */
+const EM=1000,CAPH=677,G={"0":[646,"M400 668L466 662L548 627L611 551L643 466L658 369L643 246L598 148L517 60L428 19L293 9L180 41L120 104L95 183L110 324L148 450L214 567L271 627L337 665L400 668"],"1":[239,"M173 671L154 16"],"2":[551,"M117 558L186 617L258 658L346 680L397 680L447 646L466 595L457 523L432 450L375 340L299 217L208 107L129 19L230 19L356 32L463 54L561 79"],"3":[523,"M101 608L139 614L268 658L362 674L441 677L488 668L513 633L510 580L479 529L391 454L280 378L186 328L309 378L416 394L485 369L513 328L510 265L457 183L372 104L284 47L176 9L139 3"],"4":[517,"M432 0L428 532L419 639L394 674L324 621L164 416L101 328L406 340L539 362"],"5":[548,"M580 668L447 627L318 592L230 583L126 573L132 677L110 331L180 337L299 359L413 362L495 353L554 293L564 217L545 151L469 91L372 47L261 22L113 9L113 38"],"6":[671,"M438 668L356 643L280 586L211 504L161 432L126 334L123 233L139 161L195 82L277 28L337 9L406 6L498 16L595 66L662 145L680 192L677 249L652 287L598 290L513 255L425 186L369 139L318 88L284 47"],"7":[567,"M98 636L246 639L422 671L576 687L520 621L444 472L384 340L353 208L337 132L331 47"],"8":[658,"M397 668L293 621L233 561L211 488L224 432L268 394L328 378L419 406L476 422L564 432L649 397L706 315L699 224L633 123L545 54L444 16L321 9L227 28L151 101L139 173L164 239L217 306L284 362L324 381L532 432L611 485L665 529L671 586L646 633L608 658L510 680L397 668"],"9":[532,"M576 454L454 422L353 406L249 400L167 416L120 447L117 498L145 558L239 630L340 662L435 671L495 643L542 595L573 523L570 400L545 302L504 205L444 107L375 47L318 19"]," ":[378,""],"!":[88,"M122 684L118 202M137 25L115 9"],"\"":[224,"M142 772L139 589L148 561M243 772L239 583L246 564"],"#":[677,"M249 605L258 104M447 630L472 110M91 444L375 472L665 485M123 246L400 284L665 309"],"$":[586,"M561 592L356 583L246 558L151 510L110 460L107 413L135 365L205 346L384 346L510 359L583 340L598 299L583 252L504 205L419 161L296 139L154 132M318 816L387 -53"],"%":[639,"M224 621L158 605L142 545L148 510L176 488L249 491L306 523L312 583L284 608L224 621M595 671L230 16M523 151L501 88L523 38L570 35L617 41L674 85L674 135L652 161L598 167L523 151"],"&":[728,"M750 309L690 233L605 164L488 88L375 32L271 3L186 6L142 28L145 91L170 145L334 362L400 482L416 548L425 617L410 665L381 687L337 680L280 649L239 598L220 554L217 466L233 397L277 331L315 284L391 214L498 123L602 66L662 41L687 41"],"'":[142,"M148 611L107 479"],"(":[299,"M299 813L230 734L173 624L135 517L113 400L104 299L123 192L161 66L217 -35"],")":[353,"M113 788L208 709L268 611L321 485L343 381L346 287L331 195L293 113L265 60L195 -19"],"*":[536,"M324 419L410 668L372 428L573 488L365 397L416 154L315 359L176 167L290 406L135 529L324 444"],"+":[551,"M306 479L318 306L337 126L346 54M101 255L192 274L302 293L422 309L558 312"],",":[167,"M158 50L113 -50L85 -88"],"-":[318,"M110 233L227 252L309 261"],".":[110,"M98 9L113 13"],"/":[488,"M532 674L410 482L334 353L271 261L195 145L104 6"],":":[161,"M120 343L142 340M164 117L183 117"],";":[91,"M95 331L110 331M117 60L91 -57L73 -110L50 -151"],"<":[504,"M463 441L265 284L195 224L268 167L391 117L438 98L476 79"],"=":[498,"M132 299L438 337M139 158L334 186L460 208"],">":[498,"M158 419L268 378L346 343L460 306L410 258L331 198L268 151L176 82"],"?":[517,"M95 646L195 668L306 680L384 680L466 655L520 621L536 576L529 526L485 482L428 438L321 365L214 315L236 290L299 277L353 277M321 19L346 19"],"@":[1137,"M718 472L639 485L513 447L457 391L441 346L447 296L491 271L567 293L646 346L690 387L718 435L756 378L810 346L879 356L936 387L951 425L945 501L901 580L838 630L706 680L551 684L419 646L321 589L249 523L189 432L142 337L126 224L167 117L265 47L387 13L513 -3L662 9L825 38L958 79L1062 135L1137 205"],"A":[674,"M107 3L227 318L302 526L356 671L372 668L432 570L520 391L583 233L639 95L687 9M195 243L312 268L447 309L561 331L668 356"],"B":[756,"M135 655L139 369L151 192L173 6L334 19L504 57L639 110L734 170L750 230L728 293L639 343L545 356L438 369L315 359L180 346L372 397L495 450L580 501L608 551L602 605L570 630L491 665L378 684L265 687L95 677"],"C":[747,"M580 646L542 680L447 693L328 655L220 580L154 485L120 403L104 312L101 217L151 129L214 63L290 28L391 16L513 35L611 85L696 151L756 202"],"D":[684,"M123 674L126 0L217 13L328 47L444 107L539 173L614 249L674 337L693 410L684 491L617 570L507 630L400 658L290 665L208 655L126 636"],"E":[621,"M539 668L129 655L126 309L548 356L129 309L142 22L627 54"],"F":[734,"M759 662L542 649L394 624L258 611L154 589L135 680L167 529L195 372L195 284L132 255L252 302L482 340L693 375L249 302L195 277L192 9"],"G":[747,"M548 680L457 671L359 624L287 561L230 501L170 394L129 280L123 176L142 101L189 47L280 9L375 25L488 79L561 132L617 186L630 211L636 403L331 350L743 419L639 400L639 -44"],"H":[602,"M154 677L142 343L142 189L164 0L145 328L91 309L220 334L365 350L548 359L548 674L545 280L558 129L573 50L592 13"],"I":[107,"M129 671L126 410L123 277L126 164L126 22"],"J":[548,"M532 671L539 309L532 173L510 88L479 44L416 19L340 22L268 35L183 63L126 107L88 145L82 173"],"K":[605,"M142 655L126 422L123 268L123 9M595 665L428 536L315 450L198 387L145 346L126 265L239 220L387 154L498 101L586 44L627 19"],"L":[617,"M148 671L148 665L151 391L151 227L142 85L139 28L340 28L627 22"],"M":[841,"M113 28L145 346L170 573L192 662L211 668L255 636L331 482L410 331L479 189L523 252L639 469L743 671L765 655L788 564L810 410L835 246L860 13"],"N":[655,"M120 28L129 243L132 428L132 627L148 658L255 542L381 378L545 167L633 47L636 164L636 391L633 677"],"O":[693,"M403 677L321 662L233 605L164 520L110 410L104 280L148 145L217 79L293 38L400 28L532 41L639 113L706 230L709 350L693 466L630 564L592 617L532 652L460 677L403 677"],"P":[677,"M145 28L145 205L154 450L161 551L189 621L277 665L413 687L548 684L665 639L699 602L696 526L655 463L564 406L450 372L343 356L151 350"],"Q":[762,"M633 107L677 158L712 265L724 403L702 523L627 611L510 668L403 665L306 624L239 558L173 463L139 353L113 246L145 117L217 50L302 6L403 -9L488 3L561 32L643 98L747 32L586 142L441 274L422 277"],"R":[693,"M123 665L132 353L139 22L148 422L129 605L230 665L350 684L447 671L523 668L580 655L614 621L624 580L573 539L482 504L397 466L302 435L145 387L139 362L255 299L346 236L485 154L699 13L721 9"],"S":[674,"M630 665L501 643L369 608L249 573L198 532L173 501L164 472L189 428L321 384L444 340L570 290L639 252L680 217L677 183L624 120L501 57L356 9L249 3L173 13L129 35L113 66"],"T":[652,"M76 671L268 662L438 652L605 652L684 671M331 652L309 337L299 170L299 28"],"U":[580,"M148 655L110 441L91 277L91 173L129 85L176 32L290 22L400 72L488 154L542 306L567 438L561 662L561 25"],"V":[633,"M85 662L365 44L403 38L526 350L668 671"],"W":[1017,"M110 671L372 32L450 211L598 551L639 510L709 400L819 176L895 35L945 176L989 369L1040 662"],"X":[639,"M104 668L284 422L510 186L665 44M649 684L419 391L261 202L132 35L123 32"],"Y":[536,"M110 671L180 608L274 501L416 346L536 671L567 699L539 671L403 299L315 19"],"Z":[658,"M123 668L684 671L602 545L384 284L192 57L173 35L274 9L384 6L709 25"],"[":[450,"M375 847L123 788L139 328L170 -63L438 -22"],"\\":[517,"M85 589L277 315L416 132L523 13"],"]":[576,"M101 765L249 794L422 816L479 822L488 510L498 296L507 57L513 -50L416 -72L299 -85L205 -91"],"^":[293,"M104 340L129 391L217 454L274 419L340 346"],"_":[740,"M142 3L306 32L479 44L731 66"],"`":[142,"M104 605L170 551"],"a":[532,"M536 277L479 151L387 66L321 28L258 6L170 16L123 47L110 145L158 243L220 337L321 406L397 441L454 441L523 428L536 381L548 3"],"b":[589,"M145 671L151 41L198 22L280 38L403 88L554 208L614 312L636 394L617 438L570 457L460 447L362 381L255 306L158 167"],"c":[602,"M536 416L504 444L410 454L309 416L224 353L132 233L104 107L164 35L287 -3L419 3L513 25L614 79"],"d":[558,"M554 652L539 387L532 217L539 79L542 19L536 183L444 85L296 19L192 13L120 54L98 161L151 265L280 353L397 372L485 359L542 299"],"e":[532,"M139 296L265 299L410 302L504 318L520 353L507 387L425 460L321 460L227 425L161 365L113 243L98 170L95 120L148 50L236 6L337 13L444 38L520 76L548 110"],"f":[602,"M611 542L523 636L419 684L350 690L268 636L230 551L230 460L246 375L280 183L293 25L268 255L82 227L435 274L598 296"],"g":[551,"M554 261L488 148L369 54L239 6L148 6L120 54L158 173L252 315L359 403L428 438L498 428L554 384L570 -63L558 -214L523 -309L479 -372L438 -406L384 -416L343 -419L230 -416"],"h":[517,"M139 668L129 356L139 6L164 271L243 372L334 428L416 425L472 378L529 271L539 167L542 28"],"i":[252,"M180 636L198 636M205 447L214 44L233 25"],"j":[167,"M73 633L88 655M95 491L95 312L107 104L117 -195L107 -312L76 -359L38 -372L9 -372L-72 -353L-123 -312"],"k":[501,"M91 674L110 293L110 13L117 246L205 321L432 472L126 258L246 170L517 22"],"l":[202,"M167 690L176 249L183 41"],"m":[847,"M123 463L129 3L167 318L230 413L340 460L406 463L450 435L485 350L472 3L507 324L583 410L690 460L781 460L838 435L850 356L854 208L860 13"],"n":[485,"M91 450L95 19L91 324L208 400L321 454L394 460L447 454L482 416L507 306L504 9"],"o":[554,"M346 469L220 413L154 318L110 224L132 98L173 28L306 6L416 35L529 107L592 224L570 369L520 425L463 460L346 469"],"p":[517,"M107 441L113 -378L110 378L224 441L353 469L498 447L545 378L536 271L491 198L400 120L306 72L117 25"],"q":[517,"M526 406L498 454L428 463L302 413L211 328L148 227L117 135L126 50L208 3L299 9L406 57L463 113L501 180L529 353L545 -406"],"r":[523,"M129 469L117 16L148 271L224 369L321 425L400 457L435 460L539 450L551 441"],"s":[466,"M501 428L469 460L375 460L268 438L170 387L129 321L129 249L170 217L261 217L359 236L422 233L472 214L504 186L495 139L397 63L271 28L198 0L167 3"],"t":[419,"M277 671L293 6L284 378L91 378L450 381"],"u":[501,"M135 460L110 315L101 148L139 50L217 9L350 19L425 66L466 85L507 142L536 202L513 472L545 13"],"v":[539,"M123 466L337 57L362 16L425 167L561 450"],"w":[775,"M110 460L180 236L249 98L296 25L315 38L403 312L419 372L460 343L621 47L662 22L806 457"],"x":[485,"M104 447L321 214L523 13L315 214L485 447L321 211L195 69L126 3"],"y":[589,"M113 425L438 -38L617 435L290 -425"],"z":[504,"M120 454L132 454L520 450L539 435L438 321L255 158L145 50L135 19L239 19L532 19L558 9"],"{":[350,"M419 822L369 819L312 788L280 731L271 655L277 526L271 507L189 438L161 403L158 362L176 318L255 258L299 220L302 95L321 -13L365 -69L416 -98L463 -104"],"|":[139,"M139 715L148 -38"],"}":[413,"M154 822L233 803L284 753L299 621L287 498L369 447L425 400L438 356L406 331L284 236L287 139L277 25L239 -41L192 -76L110 -101"],"~":[450,"M110 284L148 343L192 375L227 375L280 337L346 284L397 293L438 309L491 387"]};
+G['.']=[270,"M155 30C155 41 146 50 135 50C124 50 115 41 115 30C115 19 124 10 135 10C146 10 155 19 155 30"];G[':']=[270,"M155 30C155 41 146 50 135 50C124 50 115 41 115 30C115 19 124 10 135 10C146 10 155 19 155 30M155 330C155 341 146 350 135 350C124 350 115 341 115 330C115 319 124 310 135 310C146 310 155 319 155 330"];
+
+/* ---------- drawable items. Every stroke is its own path, revealed in sequence. ---------- */
+function mk(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function vis(el, on) { el.setAttribute('visibility', on ? 'visible' : 'hidden'); }
+function strokeSet(parent, d, sw) {
+  const subs = []; let total = 0;
+  for (const part of d.split('M')) {
+    if (!part) continue;
+    const el = mk('path', { d: 'M' + part, class: 'st', 'stroke-width': f(sw) }); parent.appendChild(el);
+    let l = 0; try { l = el.getTotalLength(); } catch (e) {}
+    if (!(l > 0)) { el.remove(); continue; }
+    subs.push({ el, l, a: total }); total += l;
+  }
+  return { total,
+    show(p) { const L = total * p; for (const s of subs) { const v = L - s.a; if (p < 1 && v <= 0) { s.el.style.display = 'none'; continue; } s.el.style.display = ''; if (p >= 1 || v >= s.l) { s.el.style.strokeDasharray = ''; s.el.style.strokeDashoffset = ''; } else { s.el.style.strokeDasharray = s.l + ' ' + (s.l + 20); s.el.style.strokeDashoffset = s.l - v; } } },
+    at(p) { const L = total * p; let s = subs[subs.length - 1]; for (const k of subs) if (L <= k.a + k.l) { s = k; break; } const q = s.el.getPointAtLength(clamp(L - s.a, 0, s.l)); return [q.x, q.y]; } };
+}
+function pathItem(d, color, o = {}) {
+  if (!d) return null;
+  const g = mk('g', { class: 'c-' + color + (o.cls || '') }); if (o.clip) g.setAttribute('clip-path', 'url(#' + o.clip + ')');
+  layer.appendChild(g);
+  const s = strokeSet(g, d, clamp(num(o.w, 5), 1.5, 16));
+  if (!(s.total > 0)) { g.remove(); return null; }
+  return { el: g, color, dur: o.dur || clamp(s.total * 1.5, 160, 2600), gap: 90,
+    show(p) { if (p <= 0) return vis(g, false); vis(g, true); s.show(p); }, pen: p => s.at(p) };
+}
+/* Text is written with the single-stroke font, so every letter is a real pen path. */
+const ALIAS = { '−': '-', '’': "'", '‘': "'", '′': "'", '…': '...' };
+function inkText(x, y, text, size, anchor) {
+  const s = size / EM, runs = []; let w = 0;
+  for (const raw of text) for (const c of (ALIAS[raw] || raw)) {
+    const g = G[c];
+    if (g) { runs.push({ g, x: w }); w += g[0] * s; } else { runs.push({ c, x: w }); w += size * .62; }
+  }
+  const x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x, extra = []; let d = '';
+  for (const r of runs) {
+    if (!r.g) { extra.push({ c: r.c, x: x0 + r.x, t: w ? r.x / w : 0 }); continue; }
+    if (!r.g[1]) continue;
+    const k = s * (1 + jit(.035)), ox = x0 + r.x + jit(size * .015), oy = y + jit(size * .022), sl = jit(.05);
+    d += r.g[1].replace(/(-?\d+) (-?\d+)/g, (_, a, b) => f(ox + (+a + sl * b) * k) + ' ' + f(oy - b * k));
+  }
+  return { d, w, x0, extra };
+}
+function textItem(x, y, text, size, color, anchor, bold) {
+  if (!text) return null;
+  const t = inkText(x, y, text, size, anchor), g = mk('g', { class: 'c-' + color }); layer.appendChild(g);
+  const s = strokeSet(g, t.d, clamp(size * (bold ? .088 : .07), 2.2, 7));
+  const ex = t.extra.map(e => { const n = mk('text', { x: f(e.x), y: f(y), class: 'tx', 'font-size': f(size * .95) }); n.textContent = e.c; g.appendChild(n); return { n, t: e.t }; });
+  if (!(s.total > 0) && !ex.length) { g.remove(); return null; }
+  return { el: g, color, dur: clamp(s.total * 1.1, 220, 4200), gap: 130,
+    show(p) { if (p <= 0) return vis(g, false); vis(g, true); s.show(p); for (const e of ex) e.n.style.display = (p >= 1 || p > e.t) ? '' : 'none'; },
+    pen(p) { return s.total > 0 ? s.at(p) : [t.x0 + t.w * p, y]; } };
+}
+function dotItem(x, y, color, R = 9) {
+  const el = mk('circle', { cx: f(x), cy: f(y), r: R, class: 'fl c-' + color }); layer.appendChild(el);
+  return { el, color, dur: 180, gap: 70, show(p) { if (p <= 0) return vis(el, false); vis(el, true); el.setAttribute('r', R * Math.min(1, p)); }, pen() { return [x, y]; } };
+}
+function hatch(b, clipEl, color) {
+  const id = 'h' + (uid++), cp = mk('clipPath', { id }); cp.appendChild(clipEl); defs.appendChild(cp);
+  let d = '';
+  for (let k = b.x - b.h; k < b.x + b.w; k += 17) d += `M${f(k + jit(2))} ${f(b.y + b.h)}L${f(k + b.h + jit(2))} ${f(b.y)}`;
+  const it = pathItem(d, color, { w: 3, clip: id, cls: ' hatch' });
+  if (it) it.dur = clamp(it.dur * .25, 300, 1500);
+  return it;
+}
+const colorOf = (v, d) => COLORS.includes(v) ? v : d;
+const OPS = ['line', 'arrow', 'circle', 'ellipse', 'arc', 'rect', 'polygon', 'polyline', 'dot'];
+function buildOp(o) {
+  const col = colorOf(o.color, 'black'), fillCol = o.fill ? colorOf(o.fill, col) : null, out = [];
+  switch (o.op) {
+    case 'line': case 'arrow': {
+      const a = [num(o.x1), num(o.y1)], b = [num(o.x2), num(o.y2)];
+      let d = o.dashed ? dashes(a, b) : seg(a, b);
+      if (o.op === 'arrow') { d += head(b, a); if (o.both) d += head(a, b); }
+      out.push(pathItem(d, col, { w: o.width })); break; }
+    case 'circle': case 'ellipse': {
+      const cx = num(o.cx), cy = num(o.cy), rx = clamp(num(o.op === 'circle' ? o.r : o.rx, 60), 3, 800), ry = clamp(num(o.op === 'circle' ? o.r : o.ry, 40), 3, 800), rot = num(o.rotate) * Math.PI / 180, a0 = rnd() * 6.28;
+      out.push(pathItem(ring(cx, cy, rx, ry, rot, a0, a0 + 6.58, true), col, { w: o.width }));
+      if (fillCol) { const m = Math.max(rx, ry); out.push(hatch({ x: cx - m, y: cy - m, w: 2 * m, h: 2 * m }, mk('ellipse', { cx, cy, rx, ry, transform: `rotate(${num(o.rotate)} ${cx} ${cy})` }), fillCol)); }
+      break; }
+    case 'arc': { const a0 = num(o.start) * Math.PI / 180, a1 = num(o.end, 90) * Math.PI / 180, r = clamp(num(o.r, 50), 3, 800); out.push(pathItem(ring(num(o.cx), num(o.cy), r, r, 0, a0, a1, false), col, { w: o.width })); break; }
+    case 'rect': {
+      const x = num(o.x), y = num(o.y), w = clamp(num(o.w, 100), 2, 1600), h = clamp(num(o.h, 60), 2, 900);
+      out.push(pathItem(seg([x, y], [x + w, y]) + seg([x + w, y], [x + w, y + h]) + seg([x + w, y + h], [x, y + h]) + seg([x, y + h], [x, y]), col, { w: o.width }));
+      if (fillCol) out.push(hatch({ x, y, w, h }, mk('rect', { x, y, width: w, height: h }), fillCol));
+      break; }
+    case 'polygon': case 'polyline': {
+      const pts = (Array.isArray(o.points) ? o.points : []).slice(0, 80).filter(p => Array.isArray(p)).map(p => [num(p[0]), num(p[1])]); if (pts.length < 2) break;
+      let d = '';
+      if (o.op === 'polygon') { for (let i = 0; i < pts.length; i++) d += seg(pts[i], pts[(i + 1) % pts.length]); }
+      else if (o.dashed) { for (let i = 0; i < pts.length - 1; i++) d += dashes(pts[i], pts[i + 1]); }
+      else d = smooth(pts.map(p => [p[0] + jit(1), p[1] + jit(1)]));
+      out.push(pathItem(d, col, { w: o.width }));
+      if (fillCol && o.op === 'polygon' && pts.length > 2) {
+        const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys);
+        out.push(hatch({ x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, mk('polygon', { points: pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ') }), fillCol));
+      }
+      break; }
+    case 'dot': out.push(dotItem(num(o.x), num(o.y), col)); break;
+  }
+  return out.filter(Boolean);
+}
+
+/* ---------- animation ---------- */
+let run = 0, speed = 1;
+function anim(ms, fn, my) {
+  return new Promise(res => {
+    let t = 0, last = performance.now();
+    (function tick(now) {
+      if (my !== run) return res(false);
+      const dt = Math.min(100, now - last); last = now; t += dt * speed;
+      const p = ms <= 0 ? 1 : Math.min(1, t / ms); fn(p);
+      if (p < 1) requestAnimationFrame(tick); else res(true);
+    })(last);
+  });
+}
+/* Reduced motion: strokes still arrive one at a time (the game needs that), but each appears whole and no pen moves. */
+async function drawItem(it, k, my) {
+  if (reduced) { if (!(await anim(it.dur * k, () => {}, my))) return false; it.show(1); }
+  else {
+    pen.setAttribute('class', 'c-' + it.color);
+    const ok = await anim(it.dur * k, p => { it.show(Math.max(p, .001)); const q = it.pen && it.pen(p); if (q) { pen.setAttribute('transform', `translate(${f(q[0])} ${f(q[1])})`); vis(pen, true); } }, my);
+    if (!ok) return false; it.show(1);
+  }
+  return anim(it.gap * k, () => {}, my);
+}
+function make(s) {
+  layer = s.layer || ink;
+  const it = s.line ? pathItem(seg(s.line[0], s.line[1]), s.color, { w: 5 }) : textItem(s.x, s.y, s.text, s.size, s.color, s.anchor || 'middle', s.bold);
+  layer = ink; return it;
+}
+async function penWrite(specs, my, k = .6) {
+  const its = specs.map(make).filter(Boolean); for (const it of its) it.show(0);
+  for (const it of its) if (!(await drawItem(it, k, my))) return false;
+  vis(pen, false); return true;
+}
+function clearBoard() { ink.textContent = ''; defs.textContent = ''; uid = 0; vis(pen, false); }
+
+/* ---------- timer ---------- */
+const T = { total: 60, el: 0, on: false, hold: false, iv: 0, last: 0, tick: null, end: null };
+function tShow() {
+  const left = Math.max(0, T.total - T.el), s = Math.ceil(left);
+  $('hudT').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  $('bar').style.transform = `scaleX(${T.total ? left / T.total : 0})`;
+  $('hudT').classList.toggle('low', T.on && left <= 10);
+}
+function tStop() { clearInterval(T.iv); T.on = false; $('hudT').classList.remove('low'); }
+function tIdle(total) { tStop(); T.total = total; T.el = 0; tShow(); }
+function tStart(total, tick, end) {
+  tStop(); Object.assign(T, { total, el: 0, on: true, hold: false, last: performance.now(), tick, end });
+  T.iv = setInterval(() => {
+    const now = performance.now(), dt = Math.min(250, now - T.last); T.last = now;
+    if (T.hold || document.hidden) return;
+    T.el += dt / 1000;
+    if (T.el >= T.total) { T.el = T.total; tShow(); const e = T.end; tStop(); if (e) e(); return; }
+    tShow(); if (T.tick) T.tick();
+  }, 100);
+  tShow();
+}
+
+/* ---------- judging guesses: case, plurals and small typos are forgiven ---------- */
+function base(s) { return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^\s*(a|an|the|some)\s+/, '').replace(/[^a-z0-9]/g, ''); }
+function forms(b) { const o = [b]; if (b.length > 3 && b.endsWith('s')) o.push(b.slice(0, -1)); if (b.length > 4 && b.endsWith('es')) o.push(b.slice(0, -2)); if (b.length > 4 && b.endsWith('ies')) o.push(b.slice(0, -3) + 'y'); return o; }
+function lev(a, b) {
+  const m = a.length, n = b.length; if (Math.abs(m - n) > 3) return 9; let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[n];
+}
+/* 2 = correct, 1 = close, 0 = wrong */
+function judge(guess, accept) {
+  const g = base(guess); if (!g) return 0;
+  const toks = String(guess).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), last = toks.length > 1 ? toks[toks.length - 1] : '';
+  const gf = forms(g), lf = last ? forms(last) : []; let best = 0;
+  for (const a of accept) {
+    const t = base(a); if (!t) continue; const tf = forms(t);
+    if (gf.some(x => tf.includes(x))) return 2;
+    if (t.length >= 3 && lf.some(x => tf.includes(x))) return 2;
+    const tol = t.length < 5 ? 0 : t.length < 9 ? 1 : 2, d = lev(g, t);
+    if (d <= tol) return 2;
+    if (t.length >= 4 && d <= tol + 1) best = 1;
+  }
+  return best;
+}
+
+/* ---------- preferences kept in this browser ---------- */
+const CATS = ['Animals', 'Food', 'Everyday objects', 'Places and landmarks', 'Actions', 'Science terms', 'Surprise me'];
+const KEY = 'sketchguess.v1';
+const prefs = { speed: 1, cat: 'Surprise me', diff: 'Medium', secs: 60, party: false, teams: ['Reds', 'Blues'], seen: [], auto: true };
+try { const p = JSON.parse(localStorage.getItem(KEY) || '{}');
+  if ([0.5, 1, 1.5, 2, 3].includes(p.speed)) prefs.speed = p.speed;
+  if (CATS.includes(p.cat)) prefs.cat = p.cat;
+  if (['Easy', 'Medium', 'Hard'].includes(p.diff)) prefs.diff = p.diff;
+  if ([30, 60, 90, 120].includes(p.secs)) prefs.secs = p.secs;
+  prefs.party = p.party === true; if (p.auto === false) prefs.auto = false;
+  if (Array.isArray(p.teams) && p.teams.length === 2) prefs.teams = p.teams.map((t, i) => str(t, 16).trim() || prefs.teams[i]);
+  if (Array.isArray(p.seen)) prefs.seen = p.seen.map(w => str(w, 40)).filter(Boolean).slice(0, 40);
+} catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
+speed = prefs.speed;
+
+/* ---------- three hand-authored drawings (also the format example sent to Claude) ---------- */
+const META = JSON.parse(atob('W3sid29yZCI6ICJsaWdodGhvdXNlIiwgImFjY2VwdCI6IFsibGlnaHRob3VzZSIsICJsaWdodCBob3VzZSIsICJiZWFjb24iLCAibGlnaHQgdG93ZXIiXSwgImNhdGVnb3J5IjogIlBsYWNlcyBhbmQgbGFuZG1hcmtzIn0sIHsid29yZCI6ICJjYXQiLCAiYWNjZXB0IjogWyJjYXQiLCAia2l0dGVuIiwgImtpdHR5IiwgInB1c3N5Y2F0IiwgImtpdHR5IGNhdCJdLCAiY2F0ZWdvcnkiOiAiQW5pbWFscyJ9LCB7IndvcmQiOiAiaWNlIGNyZWFtIiwgImFjY2VwdCI6IFsiaWNlIGNyZWFtIiwgImljZSBjcmVhbSBjb25lIiwgImljZWNyZWFtIiwgImNvbmUiLCAiZ2VsYXRvIiwgInN1bmRhZSJdLCAiY2F0ZWdvcnkiOiAiRm9vZCJ9XQ=='));
+const SAMPLE_OPS = [
+[ { op: 'polyline', points: [[80, 700], [200, 685], [320, 702], [440, 686], [560, 700]], color: 'blue' },
+  { op: 'polyline', points: [[1040, 700], [1160, 686], [1280, 702], [1400, 686], [1520, 700]], color: 'blue' },
+  { op: 'polyline', points: [[140, 745], [300, 732], [460, 748], [620, 734]], color: 'blue' },
+  { op: 'polyline', points: [[980, 746], [1140, 732], [1300, 748], [1460, 734]], color: 'blue' },
+  { op: 'circle', cx: 260, cy: 170, r: 60, color: 'orange' },
+  { op: 'line', x1: 260, y1: 90, x2: 260, y2: 62, color: 'orange' },
+  { op: 'line', x1: 330, y1: 130, x2: 356, y2: 114, color: 'orange' },
+  { op: 'line', x1: 190, y1: 130, x2: 164, y2: 114, color: 'orange' },
+  { op: 'polyline', points: [[1300, 380], [1330, 358], [1360, 380], [1390, 358], [1420, 380]] },
+  { op: 'polygon', points: [[560, 720], [620, 650], [720, 630], [880, 630], [980, 655], [1040, 720]] },
+  { op: 'polygon', points: [[720, 630], [760, 260], [840, 260], [880, 630]] },
+  { op: 'rect', x: 780, y: 560, w: 40, h: 70 },
+  { op: 'rect', x: 785, y: 378, w: 30, h: 38 },
+  { op: 'polygon', points: [[733, 510], [867, 510], [858, 430], [742, 430]], color: 'red', fill: 'red' },
+  { op: 'polygon', points: [[750, 350], [850, 350], [840, 260], [760, 260]], color: 'red', fill: 'red' },
+  { op: 'rect', x: 735, y: 240, w: 130, h: 20 },
+  { op: 'rect', x: 765, y: 170, w: 70, h: 70 },
+  { op: 'polygon', points: [[750, 170], [800, 110], [850, 170]] },
+  { op: 'circle', cx: 800, cy: 205, r: 16, color: 'orange', fill: 'orange' },
+  { op: 'line', x1: 842, y1: 195, x2: 1180, y2: 120, color: 'orange' },
+  { op: 'line', x1: 842, y1: 215, x2: 1180, y2: 290, color: 'orange' },
+  { op: 'line', x1: 758, y1: 195, x2: 440, y2: 125, color: 'orange' },
+  { op: 'line', x1: 758, y1: 215, x2: 440, y2: 285, color: 'orange' } ],
+[ { op: 'line', x1: 300, y1: 742, x2: 1300, y2: 742 },
+  { op: 'circle', cx: 1150, cy: 682, r: 55, color: 'purple' },
+  { op: 'polyline', points: [[1108, 660], [1150, 690], [1196, 668]], color: 'purple' },
+  { op: 'polyline', points: [[1098, 706], [1040, 728], [990, 712], [950, 732]], color: 'purple' },
+  { op: 'ellipse', cx: 800, cy: 560, rx: 190, ry: 180 },
+  { op: 'circle', cx: 800, cy: 300, r: 140 },
+  { op: 'ellipse', cx: 730, cy: 722, rx: 50, ry: 22 },
+  { op: 'ellipse', cx: 870, cy: 722, rx: 50, ry: 22 },
+  { op: 'polyline', points: [[985, 620], [1080, 600], [1120, 520], [1090, 440], [1120, 400]], width: 9 },
+  { op: 'ellipse', cx: 745, cy: 280, rx: 22, ry: 30, color: 'green' },
+  { op: 'ellipse', cx: 855, cy: 280, rx: 22, ry: 30, color: 'green' },
+  { op: 'line', x1: 745, y1: 258, x2: 745, y2: 302 },
+  { op: 'line', x1: 855, y1: 258, x2: 855, y2: 302 },
+  { op: 'polygon', points: [[785, 325], [815, 325], [800, 345]], color: 'red', fill: 'red' },
+  { op: 'polyline', points: [[765, 365], [783, 378], [800, 347], [817, 378], [835, 365]] },
+  { op: 'polygon', points: [[690, 215], [700, 110], [770, 170]] },
+  { op: 'polygon', points: [[910, 215], [900, 110], [830, 170]] },
+  { op: 'line', x1: 720, y1: 335, x2: 580, y2: 310 },
+  { op: 'line', x1: 720, y1: 350, x2: 575, y2: 362 },
+  { op: 'line', x1: 880, y1: 335, x2: 1020, y2: 310 },
+  { op: 'line', x1: 880, y1: 350, x2: 1025, y2: 362 } ],
+[ { op: 'line', x1: 730, y1: 345, x2: 752, y2: 330, color: 'blue', width: 7 },
+  { op: 'line', x1: 822, y1: 350, x2: 846, y2: 362, color: 'green', width: 7 },
+  { op: 'line', x1: 872, y1: 318, x2: 884, y2: 296, color: 'orange', width: 7 },
+  { op: 'line', x1: 760, y1: 215, x2: 782, y2: 204, color: 'blue', width: 7 },
+  { op: 'line', x1: 828, y1: 222, x2: 844, y2: 240, color: 'green', width: 7 },
+  { op: 'line', x1: 700, y1: 300, x2: 716, y2: 282, color: 'orange', width: 7 },
+  { op: 'arc', cx: 800, cy: 400, r: 150, start: 0, end: 180, color: 'red' },
+  { op: 'arc', cx: 800, cy: 262, r: 115, start: -8, end: 188, color: 'purple' },
+  { op: 'polyline', points: [[650, 400], [690, 432], [730, 406], [775, 442], [820, 406], [865, 436], [905, 406], [950, 400]], color: 'red' },
+  { op: 'circle', cx: 800, cy: 116, r: 30, color: 'red', fill: 'red' },
+  { op: 'polyline', points: [[800, 88], [815, 55], [850, 40]], color: 'green' },
+  { op: 'line', x1: 908, y1: 196, x2: 990, y2: 92, color: 'orange', width: 11 },
+  { op: 'line', x1: 750, y1: 422, x2: 700, y2: 533, color: 'orange' },
+  { op: 'line', x1: 850, y1: 422, x2: 750, y2: 647, color: 'orange' },
+  { op: 'line', x1: 850, y1: 422, x2: 900, y2: 533, color: 'orange' },
+  { op: 'line', x1: 750, y1: 422, x2: 850, y2: 647, color: 'orange' },
+  { op: 'polygon', points: [[650, 420], [950, 420], [800, 760]], color: 'orange' } ]
+];
+const SAMPLES = META.map((m, i) => ({ word: m.word, accept: m.accept, category: m.category, ops: SAMPLE_OPS[i] }));
+
+/* ---------- words for the mode where you draw: [word, ...answers that also count] ---------- */
+const WORDS = [['house', 'home', 'cottage', 'hut'], ['tree'], ['sun'], ['fish'], ['car', 'automobile'], ['umbrella', 'brolly', 'parasol'], ['bicycle', 'bike', 'cycle'], ['guitar'], ['banana'], ['rocket', 'spaceship', 'rocket ship', 'space shuttle'], ['snowman'], ['butterfly', 'moth'], ['clock', 'alarm clock', 'wall clock'], ['cup', 'mug', 'teacup', 'coffee cup', 'coffee'], ['glasses', 'spectacles', 'eyeglasses', 'sunglasses'], ['pizza', 'pizza slice'], ['cactus'], ['key'], ['ladder'], ['kite'], ['robot'], ['boat', 'sailboat', 'ship', 'yacht'], ['elephant'], ['spider'], ['mushroom', 'toadstool'], ['candle'], ['scissors'], ['hat', 'cap', 'top hat'], ['apple'], ['flower', 'daisy', 'sunflower', 'tulip'], ['star'], ['heart'], ['light bulb', 'lightbulb', 'bulb', 'lamp'], ['camera'], ['book', 'open book'], ['envelope', 'letter', 'mail', 'email'], ['mountain', 'mountains', 'mountain range'], ['rainbow'], ['crown'], ['anchor'], ['balloon', 'balloons'], ['drum'], ['bridge'], ['snail'], ['giraffe'], ['penguin'], ['tent', 'camping'], ['windmill', 'wind turbine'], ['hamburger', 'burger', 'cheeseburger'], ['train', 'locomotive'], ['airplane', 'plane', 'aeroplane', 'jet'], ['tooth'], ['eye'], ['shoe', 'sneaker', 'boot', 'trainer'], ['ghost'], ['moon', 'crescent', 'crescent moon'], ['cloud', 'rain cloud'], ['bed'], ['chair', 'stool', 'seat'], ['bell'], ['bone'], ['cake', 'birthday cake'], ['carrot'], ['cheese'], ['lollipop', 'candy', 'sweet'], ['traffic light', 'traffic lights', 'stoplight'], ['durian'], ['merlion']];
+
+/* ---------- shared state ---------- */
+let mode = 1, busy = false, ctl = null, claudeOK = true;
+const scores = [0, 0];
+let game = null, phase = 'ready', items = [], drawIdx = 0, hintLvl = 0, needTeam = 0, m1Total = 0;
+let m2 = { phase: 'ready', word: '', accept: [], guesses: [], strokes: [], locked: false, busy: false, shown: true, team: 0, used: [], ver: 0, sent: -1, id: 0, manual: 0 }, m2Total = 0, autoT = 0, imgOK = null;
+let tool = { color: 'black', w: 9 }, cur = null;
+const status = t => { $('status').textContent = t || ''; };
+function setMsg(id, text, cls) { const e = $(id); e.textContent = text || ''; e.className = 'msg' + (cls ? ' ' + cls : ''); }
+function stopAll() { run++; tStop(); clearTimeout(autoT); if (ctl) ctl.abort(); vis(pen, false); }
+function award(pts, team) { if (prefs.party && team != null) scores[team] += pts; else if (mode === 1) { if (game) game.score += pts; m1Total += pts; } else m2Total += pts; }
+
+/* ---------- mode 1: Claude draws, you guess ---------- */
+function loadGame(rounds, src, preview) { game = { src, rounds, i: 0, results: [], score: 0 }; prepRound(preview); }
+function prepRound(preview) {
+  stopAll(); clearBoard(); const R = game.rounds[game.i];
+  seed = 11 + game.i * 977; for (const ch of R.word) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+  items = []; for (const o of R.ops) { try { items.push(...buildOp(o)); } catch (e) {} }
+  const n = preview ? Math.round(items.length * .45) : 0;
+  items.forEach((it, k) => it.show(k < n ? 1 : 0));
+  const it = make({ x: 800, y: preview ? 866 : 480, text: game.i ? 'Ready for round ' + (game.i + 1) + '?' : 'Press Start to play', size: preview ? 54 : 72, color: 'blue' });
+  if (it) { it.show(1); it.el.id = 'ready'; }
+  phase = 'ready'; drawIdx = 0; hintLvl = 0; needTeam = 0; $('wrong').textContent = ''; setMsg('m1msg', ''); tIdle(prefs.secs); ui();
+}
+async function startRound() {
+  if (phase !== 'ready' || !game) return;
+  if (micWant) micStart();
+  const my = ++run; const r = $('ready'); if (r) r.remove(); items.forEach(it => it.show(0));
+  phase = 'draw'; hintLvl = 0; $('setup').open = false; ui(); $('guess').value = ''; if (matchMedia('(pointer:fine)').matches) $('guess').focus();
+  tStart(prefs.secs, () => { const fr = T.el / T.total, lv = fr >= .7 ? 3 : fr >= .5 ? 2 : fr >= .3 ? 1 : 0; if (lv !== hintLvl) { hintLvl = lv; hint(); } }, () => endRound(false));
+  const total = items.reduce((s, it) => s + it.dur + it.gap, 0) || 1, k = clamp(prefs.secs * 550 / total, .4, 8);
+  for (let i = 0; i < items.length; i++) { drawIdx = i; if (!(await drawItem(items[i], k, my))) return; drawIdx = i + 1; }
+  vis(pen, false);
+}
+function hint() {
+  const h = $('hint'); h.textContent = ''; if (!game) return;
+  const R = game.rounds[game.i];
+  if (phase !== 'draw') return;
+  if (!hintLvl) { h.textContent = 'Hints unlock as the clock runs down.'; return; }
+  const s = document.createElement('span'); s.className = 'slots'; let first = true, letters = 0;
+  for (const c of R.word) { const e = document.createElement('span'); if (/[a-z0-9]/i.test(c)) { letters++; e.textContent = (hintLvl >= 3 && first) ? c : ' '; first = false; } else { e.className = 'gap'; e.textContent = c === ' ' ? ' ' : c; } s.appendChild(e); }
+  s.setAttribute('aria-label', letters + ' letters' + (hintLvl >= 3 ? ', starts with ' + R.word[0] : ''));
+  h.appendChild(s);
+  if (hintLvl >= 2) { const c = document.createElement('span'); c.textContent = 'Category: ' + R.category; h.appendChild(c); }
+}
+function endRound(won, team) {
+  if (phase !== 'draw') return;
+  const left = Math.max(0, T.total - T.el), pts = won ? 100 + Math.round(400 * left / T.total) : 0, R = game.rounds[game.i];
+  tStop(); const my = ++run; phase = 'reveal';
+  const res = { word: R.word, pts, won, team: null }; game.results.push(res);
+  if (won && prefs.party && team == null) needTeam = 1;
+  else if (won) { res.team = prefs.party ? team : null; award(pts, res.team); }
+  setMsg('m1msg', won ? (needTeam ? 'Correct! Tap the team that got it.' : 'Correct! It was ' + R.word + '. +' + pts + ' points' + (res.team != null ? ' to ' + prefs.teams[res.team] : '') + '.') : 'It was ' + R.word + '.', won ? 'good' : 'bad');
+  ui(); reveal(my, won, R.word);
+}
+function pickTeam(t) {
+  if (phase === 'draw') return endRound(true, t);
+  if (phase !== 'reveal' || !needTeam) return;
+  const res = game.results[game.results.length - 1]; needTeam = 0;
+  if (t == null) { res.pts = 0; res.won = false; setMsg('m1msg', 'It was ' + res.word + '. No points this round.', 'bad'); }
+  else { res.team = t; award(res.pts, t); setMsg('m1msg', 'It was ' + res.word + '. +' + res.pts + ' points to ' + prefs.teams[t] + '.', 'good'); }
+  ui();
+}
+async function reveal(my, won, word) {
+  for (let i = drawIdx; i < items.length; i++) {
+    if (reduced) { items[i].show(1); continue; }
+    pen.setAttribute('class', 'c-' + items[i].color);
+    if (!(await anim(45, p => items[i].show(Math.max(p, .001)), my))) return;
+    items[i].show(1);
+  }
+  await penWrite([{ x: 800, y: 866, text: word, size: clamp(1300 / (word.length * .55), 34, 70), color: won ? 'green' : 'red', bold: true }], my, .7);
+}
+function nextRound() {
+  if (phase !== 'reveal' || needTeam) return;
+  if (game.i + 1 < game.rounds.length) { game.i++; prepRound(false); startRound(); } else finishGame();
+}
+function finishGame() {
+  micStop();
+  const my = ++run; clearBoard(); phase = 'done'; setMsg('m1msg', ''); tIdle(prefs.secs); ui();
+  const specs = [{ x: 800, y: 150, text: 'Final score', size: 76, color: 'black', bold: true }], n = game.results.length, step = Math.min(100, 500 / n);
+  game.results.forEach((r, i) => {
+    const y = 270 + i * step;
+    specs.push({ x: 300, y, text: (i + 1) + '. ' + r.word, size: 46, color: 'black', anchor: 'start' });
+    specs.push({ x: 1300, y, text: r.won ? '+' + r.pts + (r.team != null ? ' ' + prefs.teams[r.team] : '') : 'missed', size: 46, color: r.won ? 'green' : 'red', anchor: 'end' });
+  });
+  const total = prefs.party ? prefs.teams[0] + ' ' + scores[0] + '   ' + prefs.teams[1] + ' ' + scores[1] : 'Total ' + game.score;
+  specs.push({ line: [[300, 270 + (n - 1) * step + 34], [1300, 270 + (n - 1) * step + 30]], color: 'black' });
+  specs.push({ x: 800, y: 270 + (n - 1) * step + 120, text: total, size: 72, color: 'blue', bold: true });
+  penWrite(specs, my, .45);
+}
+
+/* ---------- voice guessing: say it out loud, no typing and no Enter ---------- */
+let dict = null, micWant = false, micState = 'idle';
+function micPaint() {
+  const b = $('micBtn'), on = micState !== 'idle'; b.hidden = !dict; b.classList.toggle('primary', on); b.setAttribute('aria-pressed', on);
+  b.textContent = micState === 'listening' ? 'Listening… tap to stop' : micState === 'starting' ? 'Starting mic…' : 'Speak';
+  $('guess').placeholder = micState === 'listening' ? 'Say your guess, or type it' : 'Type your guess';
+}
+function micStart() {
+  if (!dict || dict.active()) return;
+  dict.start().catch(e => {
+    const c = e && e.code;
+    if (c === 'not_granted' || c === 'unavailable') { micWant = false; dict = null; status(c === 'not_granted' ? 'The microphone is switched off for this page. You can still type your guesses.' : 'Voice guessing is not available here. You can still type your guesses.'); }
+    else if (c === 'rate_limited' || c === 'upstream_error') status('The microphone did not start. Tap Speak to try again.');
+    micPaint();
+  });
+}
+function micStop() { if (dict && dict.active()) dict.stop().catch(() => {}); }
+function addWrong(v, j) { const s = document.createElement('span'); s.textContent = v + (j === 1 ? ' (close!)' : ''); if (j === 1) s.className = 'near'; $('wrong').prepend(s); }
+/* A spoken phrase such as "is it a lighthouse" counts if any run of one to three words in it is right. */
+function heard(text) {
+  const acc = game.rounds[game.i].accept, w = text.toLowerCase().split(/[^a-z0-9']+/).filter(Boolean); let best = judge(text, acc);
+  for (let n = 1; n <= 3 && best < 2; n++) for (let i = 0; i + n <= w.length && best < 2; i++) best = Math.max(best, judge(w.slice(i, i + n).join(' '), acc));
+  return best;
+}
+if (window.claude && window.claude.use) window.claude.use('dictation').then(d => {
+  if (!d) return; dict = d;
+  d.onState(({ state, reason }) => { micState = state; if (state === 'idle' && (reason === 'viewer_stopped' || reason === 'not_granted')) micWant = false; micPaint(); });
+  d.onPartial(({ text }) => { if (mode !== 1 || phase !== 'draw') return; $('guess').value = text; if (text && heard(text) === 2) { $('guess').value = ''; endRound(true); } });
+  d.onFinal(({ text }) => { text = String(text || '').trim().replace(/[.!?,]+$/, ''); if (!text || mode !== 1 || phase !== 'draw') return; $('guess').value = ''; const j = heard(text); if (j === 2) endRound(true); else addWrong(str(text, 40), j); });
+  micPaint();
+}).catch(() => {});
+
+/* ---------- asking Claude ---------- */
+const COPY = {
+  cancelled: 'Stopped.',
+  rate_limited: 'Claude is busy, or you have reached a usage limit. Try again in a little while. The samples still play.',
+  refused: 'Claude declined that one. Try again, or play the samples.',
+  invalid_json: 'Claude’s reply came back garbled. Tap the button to try again.',
+  empty_completion: 'Claude returned nothing that time. Tap the button to try again.',
+  session_expired: 'Sign in to Claude again, then try.',
+  images_unavailable: 'This view cannot send pictures to Claude, so it cannot guess your drawing here.',
+  image_rejected: 'Claude could not read that snapshot. Add a few strokes and try again.'
+};
+const GONE = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'];
+const sampleP = (window.claude && window.claude.use) ? window.claude.use('sample').catch(() => null) : Promise.resolve(null);
+function noClaude() { claudeOK = false; $('foot').textContent = 'Claude is not available in this view, so new drawings and Claude’s guesses are switched off. The 3 samples still play, and you can still draw.'; ui(); }
+sampleP.then(s => { if (!s) noClaude(); });
+function fail(e, retry) { const code = e && e.code; if (GONE.includes(code)) { noClaude(); return ''; } return COPY[code] || 'Could not reach Claude just now. ' + retry; }
+
+function packPrompt() {
+  const cat = prefs.cat === 'Surprise me' ? 'a varied mix, one per round, from: Animals, Food, Everyday objects, Places and landmarks, Actions, Science terms' : prefs.cat;
+  const diff = { Easy: 'Easy. Very common, concrete things a 7-year-old knows. One clear shape.', Medium: 'Medium. Familiar things that need a few details to tell apart from look-alikes.', Hard: 'Hard. Less obvious words, such as compound ideas, actions in a scene, or specific named things. They must still be drawable and guessable within a minute.' }[prefs.diff];
+  return `You are the artist in a game of Pictionary. Choose 5 secret words and draw each one for a renderer that traces your strokes slowly onto a whiteboard with coloured markers while players shout guesses.
+
+CATEGORY: ${cat}
+DIFFICULTY: ${diff}
+${prefs.seen.length ? 'DO NOT USE these recent words: ' + prefs.seen.join(', ') + '\n' : ''}
+Reply with ONLY one JSON object in this shape:
+{"rounds":[{"word":"<the secret word, lowercase, 1 to 3 words>","accept":["<4 to 8 lowercase answers a fair judge would take: the word itself, close synonyms, common other names; never a broader category>"],"category":"<one of the category names above>","ops":[ ...drawing ops... ]}]}
+Exactly 5 rounds, 5 different words.
+
+DRAWING RULES
+- No letters, numbers or words anywhere. There is no text op. Never build letters or digits out of lines.
+- 15 to 35 ops per drawing. Each op is one pen stroke.
+- Order the ops from LEAST identifying to MOST identifying: background, ground and generic shapes first, the giveaway detail last. A player should only be sure near the end.
+- Fill the board: the drawing should span most of the height or width. Keep proportions recognisable and compute coordinates carefully so parts meet where they should.
+- For an action, draw a simple figure doing it with the props that make it clear. For a science term, draw the object or a label-free diagram.
+- Colour: black for outlines, other colours where they help recognition.
+
+BOARD
+- 1600 wide by 900 tall. Origin top left, x to the right, y DOWN.
+- Keep everything within x 80..1520 and y 60..760. The strip below y 760 is reserved.
+
+OPS (color is one of black, blue, red, green, orange, purple; default black; optional "width" 3 to 12)
+- {"op":"line","x1","y1","x2","y2","color","dashed":true}
+- {"op":"arrow", same fields as line}
+- {"op":"circle","cx","cy","r","color","fill":"<color>"}  (fill hatches the inside)
+- {"op":"ellipse","cx","cy","rx","ry","rotate":<degrees>,"color","fill"}
+- {"op":"arc","cx","cy","r","start","end","color"}  (degrees; 0 points right, 90 points UP on screen, counter-clockwise)
+- {"op":"rect","x","y","w","h","color","fill"}
+- {"op":"polygon","points":[[x,y],...],"color","fill"}  (closed, straight edges)
+- {"op":"polyline","points":[[x,y],...],"color"}  (open, smooth freehand curve through the points)
+- {"op":"dot","x","y","color"}
+
+EXAMPLE of one round (format only; choose your own words):
+${JSON.stringify(SAMPLES[0])}`;
+}
+function cleanPack(d) {
+  const rs = d && Array.isArray(d.rounds) ? d.rounds : []; const out = [];
+  for (const r of rs.slice(0, 5)) {
+    const word = str(r && r.word, 40).toLowerCase().replace(/[^a-z0-9 '\-]/g, '').trim(); if (!word) continue;
+    const ops = (r && Array.isArray(r.ops) ? r.ops : []).filter(o => o && typeof o === 'object' && OPS.includes(o.op)).slice(0, 45); if (ops.length < 5) continue;
+    const accept = [word, ...(Array.isArray(r.accept) ? r.accept : []).map(a => str(a, 40)).filter(Boolean)].slice(0, 12);
+    out.push({ word, accept, category: str(r.category, 30) || prefs.cat, ops });
+  }
+  return out;
+}
+async function deal() {
+  if (busy) return; const sample = await sampleP; if (!sample) return noClaude();
+  busy = true; stopAll(); micStop(); clearBoard(); phase = 'loading'; tIdle(prefs.secs); setMsg('m1msg', ''); $('wrong').textContent = ''; ui();
+  const my = run; penWrite([{ x: 800, y: 430, text: 'Claude is sketching', size: 84, color: 'blue', bold: true }, { x: 800, y: 540, text: '5 secret drawings...', size: 60, color: 'black' }], my, .8);
+  ctl = new AbortController(); status('Thinking up words. This usually takes 30 to 90 seconds.'); $('stopBtn').hidden = false;
+  let msg = '';
+  try {
+    const data = await sample.json(packPrompt(), { signal: ctl.signal, cache: false, onText: ({ text }) => { const n = (text.match(/"word"\s*:/g) || []).length; if (n) status('Sketching drawing ' + Math.min(5, n) + ' of 5…'); } });
+    const rounds = cleanPack(data); if (!rounds.length) throw { code: 'invalid_json' };
+    prefs.seen = [...rounds.map(r => r.word), ...prefs.seen].slice(0, 40); save();
+    loadGame(rounds, 'claude', false);
+  } catch (e) { msg = fail(e, 'Tap Deal to try again, or play the samples.'); loadGame(SAMPLES, 'samples', false); }
+  finally { busy = false; $('stopBtn').hidden = true; status(msg); ui(); }
+}
+
+/* ---------- mode 2: you draw, Claude guesses ---------- */
+function m2New() {
+  stopAll(); userL.textContent = ''; sayL.textContent = '';
+  let pool = WORDS.filter(w => !m2.used.includes(w[0])); if (!pool.length) { m2.used = []; pool = WORDS; }
+  const w = pool[Math.floor(Math.random() * pool.length)];
+  m2 = { phase: 'ready', word: w[0], accept: w, guesses: [], strokes: [], locked: false, busy: false, shown: m2.shown, team: m2.team, used: [...m2.used, w[0]], ver: 0, sent: -1, id: m2.id + 1, manual: 0, final: false, noAuto: false };
+  const it = make({ layer: sayL, x: 800, y: 470, text: 'Draw your word here', size: 64, color: 'blue' }); if (it) it.show(1);
+  $('replies').textContent = ''; setMsg('m2msg', ''); tIdle(prefs.secs); ui();
+}
+function boardPt(e) { const r = svg.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width * W, 0, W), clamp((e.clientY - r.top) / r.height * H, 0, H)]; }
+function strokeD(pts) { let d = `M${f(pts[0][0])} ${f(pts[0][1])}`; if (pts.length === 1) return d + 'l.1 0'; for (let i = 1; i < pts.length; i++) d += `L${f(pts[i][0])} ${f(pts[i][1])}`; return d; }
+svg.addEventListener('pointerdown', e => {
+  if (mode !== 2 || m2.locked || m2.phase === 'over' || (e.button && e.button !== 0)) return;
+  e.preventDefault(); try { svg.setPointerCapture(e.pointerId); } catch (x) {}
+  if (m2.phase === 'ready') { m2.phase = 'draw'; sayL.textContent = ''; tStart(prefs.secs, null, timeUp); }
+  const p = boardPt(e), el = mk('path', { class: 'st c-' + tool.color, 'stroke-width': tool.w, d: strokeD([p]) }); userL.appendChild(el);
+  cur = { pts: [p], color: tool.color, w: tool.w, el, id: e.pointerId }; m2.strokes.push(cur); ui();
+});
+svg.addEventListener('pointermove', e => {
+  if (!cur || e.pointerId !== cur.id) return; const p = boardPt(e), q = cur.pts[cur.pts.length - 1];
+  if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 3) return; cur.pts.push(p); cur.el.setAttribute('d', strokeD(cur.pts));
+});
+for (const ev of ['pointerup', 'pointercancel']) svg.addEventListener(ev, e => { if (cur && e.pointerId === cur.id) { cur = null; m2.ver++; autoPlan(); } });
+function snapshot() {
+  return new Promise(res => {
+    const c = document.createElement('canvas'), k = 960 / W; c.width = 960; c.height = 540; const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 960, 540); g.lineCap = g.lineJoin = 'round';
+    for (const s of m2.strokes) { g.strokeStyle = HEX[s.color]; g.lineWidth = Math.max(2.5, s.w * k); g.beginPath(); s.pts.forEach((p, i) => i ? g.lineTo(p[0] * k, p[1] * k) : g.moveTo(p[0] * k, p[1] * k)); if (s.pts.length === 1) g.lineTo(s.pts[0][0] * k + .1, s.pts[0][1] * k); g.stroke(); }
+    c.toBlob(b => res(b), 'image/png');
+  });
+}
+const live = () => prefs.auto && !m2.noAuto && claudeOK;
+/* Live guessing: Claude looks each time you pause, one call at a time, and only when the drawing has changed. */
+function autoPlan() {
+  clearTimeout(autoT); if (!live() || m2.phase !== 'draw' || m2.locked) return;
+  autoT = setTimeout(() => { if (!cur) m2Ask(true); }, 1600);
+}
+function timeUp() {
+  m2.locked = true; cur = null; clearTimeout(autoT);
+  if (live()) { m2.final = true; setMsg('m2msg', 'Time is up, pens down. Claude takes one last look.'); if (!m2.busy) { if (m2.ver !== m2.sent) m2Ask(true); else m2End(false); } }
+  else setMsg('m2msg', m2.manual < 3 ? 'Time is up, pens down. Claude can still guess.' : '');
+  ui();
+}
+function guessPrompt(auto) {
+  const prev = [...new Set(m2.guesses.map(g => g.guess))].slice(-10);
+  return `We are playing Pictionary. The attached image is a player's quick marker sketch on a whiteboard${auto ? ', and it may still be unfinished' : ''}. Guess the single thing it shows.
+${auto ? 'Give your best guess from what is there so far.' : 'This is guess ' + m2.manual + ' of 3.'}${prev.length ? ' Your earlier guesses were wrong, so do not repeat them or near-synonyms of them: ' + prev.join(', ') + '.' : ''}
+Reply with ONLY a JSON object: {"guess":"<your best guess, 1 to 3 plain lowercase words>","comment":"<one short playful sentence about the drawing, at most 90 characters, without repeating the guess>"}`;
+}
+function addReply(g, n) {
+  const li = document.createElement('li'), b = document.createElement('b'), p = document.createElement('p');
+  if (g.hit) li.className = 'hit'; b.textContent = 'Guess ' + n + ': ' + g.guess + (g.hit ? ' ✓' : ''); p.textContent = g.comment; li.append(b, p); $('replies').prepend(li);
+}
+async function m2Ask(auto, force) {
+  auto = auto === true;
+  if (m2.phase === 'over' || m2.busy) return;
+  if (auto ? (!force && m2.ver === m2.sent) : m2.manual >= 3) return;
+  if (!m2.strokes.length) { if (!auto || force) setMsg('m2msg', 'Draw something first.'); return; }
+  const id = m2.id, sample = await sampleP; if (!sample) return noClaude();
+  if (imgOK == null) { try { imgOK = !!(await sample.limits()).images; } catch (e) { imgOK = false; } }
+  if (id !== m2.id || m2.busy || m2.phase === 'over') return;
+  if (!imgOK) { m2.noAuto = true; setMsg('m2msg', COPY.images_unavailable, 'bad'); if (m2.final) m2End(false); return; }
+  m2.busy = true; m2.sent = m2.ver; ctl = new AbortController(); let err = null;
+  if (!auto) { cur = null; T.hold = true; m2.manual++; setMsg('m2msg', 'Claude is squinting at your drawing…'); }
+  ui();
+  try {
+    const blob = await snapshot(), d = await sample.json(guessPrompt(auto), Object.assign({ images: [blob], cache: false, signal: ctl.signal }, auto ? { modelTier: 'quick' } : { effort: 'low' }));
+    if (id !== m2.id) return;
+    const guess = str(d && d.guess, 40).trim().toLowerCase(), comment = str(d && d.comment, 140); if (!guess) throw { code: 'empty_completion' };
+    const pts = auto ? 100 + Math.round(400 * Math.max(0, T.total - T.el) / T.total) : [300, 200, 100][m2.manual - 1] || 100;
+    const g = { guess, comment, hit: judge(guess, m2.accept) === 2, pts }; m2.guesses.push(g); addReply(g, m2.guesses.length);
+    sayL.textContent = ''; penWrite([{ layer: sayL, x: 800, y: 866, text: guess + (g.hit ? '!' : '?'), size: clamp(1300 / (guess.length * .55), 34, 66), color: g.hit ? 'green' : 'purple', bold: true }], run, .5);
+    if (g.hit) m2End(true, pts); else if (!auto && m2.manual >= 3) m2End(false);
+    else if (!auto) setMsg('m2msg', 'Not it. ' + (3 - m2.manual) + (m2.manual === 2 ? ' guess' : ' guesses') + ' left.' + (m2.locked ? '' : ' Keep drawing.'));
+    else if (!m2.final) setMsg('m2msg', '');
+  } catch (e) {
+    if (id !== m2.id) return; err = e;
+    if (auto) m2.noAuto = true; else m2.manual--;
+    const txt = fail(e, auto ? 'Live guessing is paused for this word. Tap Guess! to ask by hand.' : 'Tap Guess! to try again.'); setMsg('m2msg', e && e.code === 'cancelled' ? '' : txt, 'bad');
+  } finally {
+    if (id === m2.id) {
+      m2.busy = false; T.hold = false;
+      if (m2.phase !== 'over') { if (m2.final) { if (!err && m2.ver !== m2.sent) m2Ask(true); else m2End(false); } else if (m2.ver !== m2.sent) autoPlan(); }
+      ui();
+    }
+  }
+}
+function m2End(won, pts) {
+  tStop(); clearTimeout(autoT); m2.phase = 'over'; m2.won = won; const n = m2.guesses.length; pts = won ? pts || 100 : 0;
+  if (won) award(pts, prefs.party ? m2.team : null);
+  setMsg('m2msg', won ? 'Claude got it on guess ' + n + '. +' + pts + ' points' + (prefs.party ? ' to ' + prefs.teams[m2.team] : '') + '.' : 'Claude did not get it. The word was ' + m2.word + '.', won ? 'good' : 'bad');
+  ui();
+}
+function m2Count() { const g = m2.guesses[m2.guesses.length - 1]; if (!g || g.hit || m2.won) return; g.hit = true; const li = $('replies').firstElementChild; if (li) { li.className = 'hit'; li.firstChild.textContent += ' ✓'; } m2End(true, g.pts); }
+
+/* ---------- interface state ---------- */
+function ui() {
+  const one = mode === 1, P = prefs.party, R = game && game.rounds[game.i];
+  $('m1').hidden = !one; $('m2').hidden = one; $('speedRow').hidden = !one;
+  ink.style.display = one ? '' : 'none'; userL.style.display = sayL.style.display = one ? 'none' : '';
+  $('boardBox').classList.toggle('draw', !one && !m2.locked && m2.phase !== 'over');
+  $('teams').hidden = !P; $('hudS').hidden = P; $('resetBtn').hidden = !P; $('scoreA').textContent = scores[0]; $('scoreB').textContent = scores[1];
+  $('gotA').textContent = prefs.teams[0]; $('gotB').textContent = prefs.teams[1];
+  for (const b of $('drawer').children) { const i = +b.dataset.v; b.textContent = prefs.teams[i]; b.classList.toggle('on', m2.team === i); b.setAttribute('aria-pressed', m2.team === i); }
+  $('dealBtn').disabled = busy || !claudeOK;
+  if (one) {
+    $('hudL').textContent = !game ? '' : phase === 'loading' ? 'New game' : phase === 'done' ? 'Game over' : 'Round ' + (game.i + 1) + ' of ' + game.rounds.length + (game.src === 'samples' ? ' · samples' : '');
+    $('hudS').textContent = 'Score ' + (game ? game.score : 0);
+    const d = phase === 'draw';
+    $('guessForm').hidden = !d; $('hint').hidden = !d; $('wrong').hidden = !(d || phase === 'reveal');
+    $('gotRow').hidden = !(P && (d || (phase === 'reveal' && needTeam))); $('gotNone').hidden = !(phase === 'reveal' && needTeam); $('gotK').textContent = d ? 'Host: who got it?' : 'Who got it?';
+    $('startBtn').hidden = phase !== 'ready'; $('startBtn').textContent = game && game.i ? 'Start round ' + (game.i + 1) : 'Start';
+    $('giveBtn').hidden = !d;
+    $('nextBtn').hidden = !(phase === 'reveal' && !needTeam); $('nextBtn').textContent = game && game.i + 1 < game.rounds.length ? 'Next round' : 'See final score';
+    $('againBtn').hidden = phase !== 'done'; $('againBtn').textContent = game && game.src === 'claude' ? 'Play again' : 'Play samples again';
+    if (d) hint();
+  } else {
+    const over = m2.phase === 'over', left = 3 - m2.manual, lv = live();
+    $('hudL').textContent = 'You draw, Claude guesses'; $('hudS').textContent = 'Score ' + m2Total;
+    $('m2word').textContent = m2.shown ? m2.word : '• • • • •'; $('hideBtn').textContent = m2.shown ? 'Hide word' : 'Show word';
+    $('drawerRow').hidden = !P;
+    $('askBtn').hidden = over || (!lv && left <= 0); $('askBtn').disabled = m2.busy || !claudeOK; $('askBtn').textContent = m2.busy ? 'Claude is looking…' : lv ? 'Guess now' : 'Guess! (' + left + ' left)';
+    $('undoBtn').disabled = $('clearBtn').disabled = !m2.strokes.length || m2.locked || over;
+    const last = m2.guesses[m2.guesses.length - 1]; $('countBtn').hidden = !(last && !last.hit && !m2.won && !m2.busy);
+    $('nextWordBtn').hidden = !over; $('stopBtn').hidden = !(m2.busy && !lv);
+  }
+  if (!claudeOK && !busy) status(one ? 'Claude is not available in this view. The 3 samples still play.' : 'Claude is not available in this view, so it cannot guess here. You can still draw.');
+}
+function setMode(m) {
+  if (m === mode || busy) return; stopAll(); micStop(); mode = m; status('');
+  for (const b of $('tabs').children) { const on = +b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  if (m === 1) { if (game && phase !== 'done' && phase !== 'reveal') prepRound(false); else loadGame(SAMPLES, 'samples', false); }
+  else { $('setup').open = false; m2New(); }
+}
+function segInit(id, key, cast, after) {
+  const el = $(id), paint = () => { for (const b of el.children) { const on = cast(b.dataset.v) === prefs[key]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } };
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; prefs[key] = cast(b.dataset.v); save(); paint(); if (after) after(); }; paint();
+}
+
+/* ---------- wiring ---------- */
+for (const c of CATS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = c; b.onclick = () => { prefs.cat = c; save(); paintCats(); }; $('rowCat').appendChild(b); }
+function paintCats() { for (const b of $('rowCat').querySelectorAll('.chip')) { const on = b.textContent === prefs.cat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+paintCats();
+segInit('diff', 'diff', String);
+segInit('secs', 'secs', Number, () => { if (!T.on) tIdle(prefs.secs); });
+segInit('speed', 'speed', Number, () => { speed = prefs.speed; });
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) setMode(+b.dataset.m); };
+$('party').checked = prefs.party; $('party').onchange = e => { prefs.party = e.target.checked; save(); ui(); };
+$('teamA').value = prefs.teams[0]; $('teamB').value = prefs.teams[1];
+for (const [id, i] of [['teamA', 0], ['teamB', 1]]) $(id).oninput = e => { prefs.teams[i] = str(e.target.value, 16).trim() || ['Reds', 'Blues'][i]; save(); ui(); };
+$('resetBtn').onclick = () => { scores[0] = scores[1] = 0; ui(); };
+$('dealBtn').onclick = () => { if (mode !== 1) setMode(1); deal(); };
+$('sampleBtn').onclick = () => { if (busy) return; if (mode !== 1) { stopAll(); mode = 2; setMode(1); } loadGame(SAMPLES, 'samples', false); status(''); };
+$('stopBtn').onclick = () => { if (ctl) ctl.abort(); };
+$('startBtn').onclick = startRound;
+$('guessForm').addEventListener('submit', e => {
+  e.preventDefault(); const v = $('guess').value.trim(); if (!v || phase !== 'draw') return;
+  const j = judge(v, game.rounds[game.i].accept); $('guess').value = '';
+  if (j === 2) return endRound(true);
+  addWrong(v, j);
+});
+$('micBtn').onclick = () => { status(''); if (micState !== 'idle') { micWant = false; micStop(); } else { micWant = true; micStart(); } };
+$('gotA').onclick = () => pickTeam(0); $('gotB').onclick = () => pickTeam(1); $('gotNone').onclick = () => pickTeam(null);
+$('giveBtn').onclick = () => endRound(false);
+$('nextBtn').onclick = nextRound;
+$('againBtn').onclick = () => { if (game && game.src === 'claude') deal(); else loadGame(SAMPLES, 'samples', false); };
+for (const c of COLORS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'bg-' + c + (c === tool.color ? ' on' : ''); b.setAttribute('aria-label', c + ' marker'); b.onclick = () => { tool.color = c; for (const x of $('swatches').children) x.classList.toggle('on', x === b); }; $('swatches').appendChild(b); }
+function paintThick() { for (const b of $('thick').children) { const on = +b.dataset.v === tool.w; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+$('thick').onclick = e => { const b = e.target.closest('button'); if (b) { tool.w = +b.dataset.v; paintThick(); } }; paintThick();
+$('undoBtn').onclick = () => { const s = m2.strokes.pop(); if (s) s.el.remove(); m2.ver++; autoPlan(); ui(); };
+$('clearBtn').onclick = () => { m2.strokes = []; userL.textContent = ''; m2.ver++; clearTimeout(autoT); ui(); };
+$('hideBtn').onclick = () => { m2.shown = !m2.shown; ui(); };
+$('skipBtn').onclick = () => m2New();
+$('auto').checked = prefs.auto; $('auto').onchange = e => { prefs.auto = e.target.checked; save(); autoPlan(); ui(); };
+$('drawer').onclick = e => { const b = e.target.closest('button'); if (b) { m2.team = +b.dataset.v; ui(); } };
+$('askBtn').onclick = () => { if (live()) m2Ask(true, true); else m2Ask(false); };
+$('countBtn').onclick = m2Count;
+$('nextWordBtn').onclick = () => { if (prefs.party) m2.team = 1 - m2.team; m2New(); };
+
+loadGame(SAMPLES, 'samples', true);
+})();
+</script>
+
+</body></html>
